@@ -1,0 +1,294 @@
+from fastapi import APIRouter, HTTPException
+from data_base.CRUD_commands import CatalogCommands, OrderCommands, ReviewCommands, UserCommands
+from db import get_session
+from catalog_system.schemas import (
+    CatalogItemCreate,
+    CatalogItemUpdate,
+    CategoryCreate,
+    CategoryUpdate,
+    ReviewCreate,
+    StockUpdate,
+)
+router = APIRouter(tags=["Catalog"])
+
+SERVICE_TYPES = ["service", "услуга"]
+PART_TYPES = ["part", "запчасть", "запчасти"]
+ALL_TYPES = SERVICE_TYPES + PART_TYPES
+
+def _normalize_type(value: str | None) -> str:
+    return (value or "").strip().lower()
+
+def _matches_type(item_type: str | None, filter_type: str) -> bool:
+    t = _normalize_type(item_type)
+    f = _normalize_type(filter_type)
+    if f in SERVICE_TYPES:
+        return t in SERVICE_TYPES
+    if f in PART_TYPES:
+        return t in PART_TYPES
+    return t == f
+
+def category_dict(cat):
+    return {
+        "id": cat.id,
+        "name": cat.name,
+        "description": cat.description,
+    }
+
+def review_dict(rev):
+    client_name = rev.client.full_name if rev.client is not None else ""
+    master_name = rev.master.full_name if rev.master is not None else ""
+    return {
+        "id": rev.id,
+        "order_id": rev.order_id,
+        "user_id": rev.user_id,
+        "client_name": client_name,
+        "catalog_item_id": rev.catalog_item_id,
+        "master_id": rev.master_id,
+        "master_name": master_name,
+        "rating": rev.rating,
+        "review_text": rev.review_text,
+        "created_at": rev.created_at,
+    }
+
+def item_summary(item):
+    category_name = item.category.name if item.category is not None else ""
+    return {
+        "id": item.id,
+        "name": item.name,
+        "item_type": item.item_type,
+        "category_id": item.category_id,
+        "category_name": category_name,
+        "description": item.description,
+        "price": float(item.price),
+        "lead_time": item.lead_time,
+        "stock_qty": item.stock_qty,
+        "photo_url": item.photo_url,
+        "average_rating": item.average_rating,
+    }
+
+def item_details(item, reviews):
+    data = item_summary(item)
+    data["reviews"] = [review_dict(r) for r in reviews]
+    return data
+
+def _recalc_rating(session, item):
+    reviews = ReviewCommands(session).get_reviews_by_item(item.id)
+    if len(reviews) == 0:
+        avg = 0.0
+    else:
+        avg = round(sum(r.rating for r in reviews) / len(reviews), 2)
+    CatalogCommands(session).update_catalog_item(item, average_rating=avg)
+
+@router.get("/catalog/categories")
+def get_categories():
+    with get_session() as s:
+        cats = CatalogCommands(s).get_categories()
+        return [category_dict(c) for c in cats]
+
+@router.post("/catalog/categories", status_code=201)
+def create_category(data: CategoryCreate):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        if cc.get_category_by_name(data.name) is not None:
+            raise HTTPException(status_code=409, detail="Категория с таким названием уже существует")
+        cat = cc.create_category(data.name, data.description)
+        s.commit()
+        return category_dict(cat)
+
+@router.put("/catalog/categories/{category_id}")
+def update_category(category_id: int, data: CategoryUpdate):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        cat = cc.get_category(category_id)
+        if cat is None:
+            raise HTTPException(status_code=404, detail="Категория не найдена")
+        fields = data.model_dump(exclude_none=True)
+        if "name" in fields and fields["name"] != cat.name:
+            if cc.get_category_by_name(fields["name"]) is not None:
+                raise HTTPException(status_code=409, detail="Категория с таким названием уже существует")
+        if fields:
+            cc.update_category(cat, **fields)
+            s.commit()
+        return category_dict(cat)
+
+@router.delete("/catalog/categories/{category_id}")
+def delete_category(category_id: int):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        cat = cc.get_category(category_id)
+        if cat is None:
+            raise HTTPException(status_code=404, detail="Категория не найдена")
+        if len(cat.items) > 0:
+            raise HTTPException(status_code=400, detail="Нельзя удалить категорию, в ней есть позиции каталога")
+        cc.delete_category(cat)
+        s.commit()
+        return {"message": f"Категория {category_id} удалена"}
+
+@router.get("/catalog")
+def get_catalog(
+    search: str | None = None,
+    category_id: int | None = None,
+    item_type: str | None = None,
+    min_price: float | None = None,
+    max_price: float | None = None,
+    in_stock: bool | None = None,
+    sort_by: str | None = None,
+):
+    with get_session() as s:
+        items = CatalogCommands(s).get_catalog_items()
+        result = []
+        query = search.strip().lower() if search else None
+        for item in items:
+            if category_id is not None and item.category_id != category_id:
+                continue
+            if item_type and not _matches_type(item.item_type, item_type):
+                continue
+            if query:
+                name_match = query in (item.name or "").lower()
+                desc_match = query in (item.description or "").lower()
+                if not (name_match or desc_match):
+                    continue
+            price = float(item.price)
+            if min_price is not None and price < min_price:
+                continue
+            if max_price is not None and price > max_price:
+                continue
+            if in_stock is True and (item.stock_qty or 0) <= 0:
+                continue
+            result.append(item)
+
+        if sort_by == "price_asc":
+            result.sort(key=lambda i: float(i.price))
+        elif sort_by == "price_desc":
+            result.sort(key=lambda i: float(i.price), reverse=True)
+        elif sort_by == "rating_desc":
+            result.sort(key=lambda i: i.average_rating or 0, reverse=True)
+        elif sort_by == "name_asc":
+            result.sort(key=lambda i: (i.name or "").lower())
+        return [item_summary(i) for i in result]
+
+@router.get("/catalog/{item_id}")
+def get_catalog_item(item_id: int):
+    with get_session() as s:
+        item = CatalogCommands(s).get_catalog_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Позиция каталога не найдена")
+        reviews = ReviewCommands(s).get_reviews_by_item(item_id)
+        return item_details(item, reviews)
+
+@router.post("/catalog", status_code=201)
+def create_catalog_item(data: CatalogItemCreate):
+    if _normalize_type(data.item_type) not in ALL_TYPES:
+        raise HTTPException(status_code=400, detail="Тип позиции должен быть service или part")
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        if cc.get_category(data.category_id) is None:
+            raise HTTPException(status_code=404, detail="Категория не найдена")
+        item = cc.create_catalog_item(
+            name=data.name,
+            item_type=data.item_type,
+            category_id=data.category_id,
+            description=data.description,
+            price=data.price,
+            lead_time=data.lead_time,
+            photo_url=data.photo_url,
+            average_rating=0,
+            stock_qty=data.stock_qty,
+        )
+        s.commit()
+        return item_summary(item)
+
+@router.put("/catalog/{item_id}")
+def update_catalog_item(item_id: int, data: CatalogItemUpdate):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        item = cc.get_catalog_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Позиция каталога не найдена")
+        fields = data.model_dump(exclude_none=True)
+        if "item_type" in fields and _normalize_type(fields["item_type"]) not in ALL_TYPES:
+            raise HTTPException(status_code=400, detail="Тип позиции должен быть service или part")
+        if "category_id" in fields and cc.get_category(fields["category_id"]) is None:
+            raise HTTPException(status_code=404, detail="Категория не найдена")
+        if fields:
+            cc.update_catalog_item(item, **fields)
+            s.commit()
+        return item_summary(item)
+
+@router.patch("/catalog/{item_id}/stock")
+def update_item_stock(item_id: int, data: StockUpdate):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        item = cc.get_catalog_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Позиция каталога не найдена")
+        if _normalize_type(item.item_type) not in PART_TYPES:
+            raise HTTPException(status_code=400, detail="Остаток на складе можно менять только у запчастей")
+        cc.update_catalog_item(item, stock_qty=data.stock_qty)
+        s.commit()
+        return item_summary(item)
+
+@router.delete("/catalog/{item_id}")
+def delete_catalog_item(item_id: int):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        item = cc.get_catalog_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Позиция каталога не найдена")
+        if len(item.order_items) > 0:
+            raise HTTPException(status_code=400, detail="Нельзя удалить позицию, она используется в заявках")
+        for rev in list(item.reviews):
+            ReviewCommands(s).delete_review(rev)
+        cc.delete_catalog_item(item)
+        s.commit()
+        return {"message": f"Позиция {item_id} удалена"}
+
+@router.get("/catalog/{item_id}/reviews")
+def get_item_reviews(item_id: int):
+    with get_session() as s:
+        if CatalogCommands(s).get_catalog_item(item_id) is None:
+            raise HTTPException(status_code=404, detail="Позиция каталога не найдена")
+        reviews = ReviewCommands(s).get_reviews_by_item(item_id)
+        return [review_dict(r) for r in reviews]
+
+@router.post("/catalog/{item_id}/reviews", status_code=201)
+def create_item_review(item_id: int, data: ReviewCreate):
+    with get_session() as s:
+        cc = CatalogCommands(s)
+        uc = UserCommands(s)
+        rc = ReviewCommands(s)
+        item = cc.get_catalog_item(item_id)
+        if item is None:
+            raise HTTPException(status_code=404, detail="Позиция каталога не найдена")
+        if uc.get_user(data.user_id) is None:
+            raise HTTPException(status_code=404, detail="Пользователь не найден")
+        if data.order_id is not None and OrderCommands(s).get_order(data.order_id) is None:
+            raise HTTPException(status_code=404, detail="Заявка не найдена")
+        if data.master_id is not None and uc.get_user(data.master_id) is None:
+            raise HTTPException(status_code=404, detail="Мастер не найден")
+        review = rc.create_review(
+            user_id=data.user_id,
+            catalog_item_id=item_id,
+            rating=data.rating,
+            review_text=data.review_text,
+            order_id=data.order_id,
+            master_id=data.master_id,
+        )
+        _recalc_rating(s, item)
+        s.commit()
+        return review_dict(review)
+
+@router.delete("/catalog/reviews/{review_id}")
+def delete_item_review(review_id: int):
+    with get_session() as s:
+        rc = ReviewCommands(s)
+        review = rc.get_review(review_id)
+        if review is None:
+            raise HTTPException(status_code=404, detail="Отзыв не найден")
+        item = CatalogCommands(s).get_catalog_item(review.catalog_item_id)
+        rc.delete_review(review)
+        s.flush()
+        if item is not None:
+            _recalc_rating(s, item)
+        s.commit()
+        return {"message": f"Отзыв {review_id} удален"}
