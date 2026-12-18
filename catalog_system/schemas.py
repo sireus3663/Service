@@ -37,3 +37,7 @@ class ReviewCreate(BaseModel):
     review_text: str = Field(min_length=1)
     order_id: int | None = None
     master_id: int | None = None
+
+class ReviewUpdate(BaseModel):
+    rating: int | None = Field(default=None, ge=1, le=5)
+    review_text: str | None = None
