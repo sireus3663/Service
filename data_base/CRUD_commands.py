@@ -1,4 +1,4 @@
-from data_base.models import User, Device, Specialization, MasterSpecialization, Order, OrderItem, OrderStatusHistory, Status, Category, CatalogItem, Review
+from data_base.models import Token, User, Device, Specialization, MasterSpecialization, Order, OrderItem, OrderStatusHistory, Status, Category, CatalogItem, Review
 
 
 class UserCommands:
@@ -17,6 +17,9 @@ class UserCommands:
 
     def get_user_by_login(self, login):
         return self.db.query(User).filter(User.login == login).first()
+    
+    def get_user_by_email(self, email):
+        return self.db.query(User).filter(User.email == email).first()
 
     def get_users(self):
         return self.db.query(User).all()
@@ -101,7 +104,36 @@ class UserCommands:
         link = self.db.get(MasterSpecialization, (user_id, specialization_id))
         if link is not None:
             self.db.delete(link)
-
+            
+    def add_token(self, user_id, key):
+        link = Token(user_id = user_id, key = key)
+        
+        self.db.add(link)
+        self.db.flush()
+        return link
+    
+    def get_token(self, key):
+        return self.db.query(Token).filter(Token.key == key).first()
+    
+    def get_user_by_key(self, key):
+        return(self.db.query(User)
+               .join(Token,
+                    Token.user_id == User.id)
+               .filter(Token.key == key)
+               .first()
+               )
+    def get_tokens_by_user(self, user_id):
+        return (
+            self.db.query(Token)
+            .filter(Token.user_id == user_id)
+            .all()
+        )
+    def remove_token(self, token):
+        self.db.delete(token)
+    def remove_all_tokens(self, user_id):
+        tokens = self.get_tokens_by_user(user_id)
+        for token in tokens:
+            self.db.delete(token)
 
 class OrderCommands:
     def __init__(self, db):

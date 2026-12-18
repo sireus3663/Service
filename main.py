@@ -1,6 +1,7 @@
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from routers import auth, catalog, orders
+from routers.acc_sys import device, master_role
 app = FastAPI(title="Сервисный центр API")
 app.add_middleware(
     CORSMiddleware,
@@ -16,6 +17,8 @@ def health():
 app.include_router(auth.router, prefix="/api")
 app.include_router(catalog.router, prefix="/api")
 app.include_router(orders.router, prefix="/api")
+app.include_router(device.router, prefix="/api")
+app.include_router(master_role.router, prefix="/api")
 
 if __name__ == "__main__":
     import uvicorn
