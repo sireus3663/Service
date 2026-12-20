@@ -1,0 +1,100 @@
+﻿using System;
+using System.Collections.Generic;
+using System.Threading.Tasks;
+using Service_center.Client.Models;
+
+namespace Service_center.Client.Services;
+
+public class OrderService
+{
+    private readonly ApiClient _api;
+
+    public OrderService(ApiClient api)
+    {
+        _api = api;
+    }
+
+    public async Task<List<Order>> GetOrders(int? statusId = null, int? masterId = null, int? userId = null)
+    {
+        var query = BuildQuery(statusId, masterId, userId);
+        var orders = await _api.GetAsync<List<Order>>("orders" + query);
+        return orders ?? new List<Order>();
+    }
+
+    public async Task<List<Status>> GetStatuses()
+    {
+        var statuses = await _api.GetAsync<List<Status>>("orders/statuses");
+        return statuses ?? new List<Status>();
+    }
+
+    public async Task<Order?> GetOrder(int orderId)
+    {
+        return await _api.GetAsync<Order>($"orders/{orderId}");
+    }
+
+    public async Task<Order?> TrackOrder(string orderNumber)
+    {
+        return await _api.GetAsync<Order>($"orders/track/{Uri.EscapeDataString(orderNumber)}");
+    }
+
+    public async Task<List<Order>> GetMyOrders(int userId)
+    {
+        var orders = await _api.GetAsync<List<Order>>($"me/orders?user_id={userId}");
+        return orders ?? new List<Order>();
+    }
+
+    public async Task<Order?> CreateOrder(int userId, int deviceId, string malfunction)
+    {
+        var body = new
+        {
+            UserId = userId,
+            DeviceId = deviceId,
+            Malfunction = malfunction
+        };
+        return await _api.PostAsync<Order>("orders", body);
+    }
+
+    public async Task<Order?> UpdateOrderStatus(int orderId, int statusId, int? masterId = null)
+    {
+        var body = new
+        {
+            StatusId = statusId,
+            MasterId = masterId
+        };
+        return await _api.PatchAsync<Order>($"orders/{orderId}/status", body);
+    }
+
+    public async Task<Order?> AddService(int orderId, int catalogItemId, int quantity = 1)
+    {
+        var body = new
+        {
+            CatalogItemId = catalogItemId,
+            Quantity = quantity
+        };
+        return await _api.PostAsync<Order>($"orders/{orderId}/services", body);
+    }
+
+    public async Task<Order?> AddPart(int orderId, int catalogItemId, int quantity = 1)
+    {
+        var body = new
+        {
+            CatalogItemId = catalogItemId,
+            Quantity = quantity
+        };
+        return await _api.PostAsync<Order>($"orders/{orderId}/parts", body);
+    }
+
+    private string BuildQuery(int? statusId, int? masterId, int? userId)
+    {
+        var parts = new List<string>();
+        if (statusId != null)
+            parts.Add($"status_id={statusId}");
+        if (masterId != null)
+            parts.Add($"master_id={masterId}");
+        if (userId != null)
+            parts.Add($"user_id={userId}");
+        if (parts.Count == 0)
+            return "";
+        return "?" + string.Join("&", parts);
+    }
+}
