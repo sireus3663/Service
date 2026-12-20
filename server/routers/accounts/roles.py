@@ -1,7 +1,8 @@
 from fastapi import APIRouter, HTTPException, Header
+from auth_helper import require_roles
 from data_base.CRUD_commands import UserCommands
 from db import get_session
-from schemas import (
+from routers.accounts.schemas import (
     SpecializationCreate,
     SpecializationUpdate,
     MasterPromoteRequest,
@@ -62,15 +63,10 @@ def get_specializations():
 
 
 @router.post("/masters", status_code=201)
-def promote_master(data: MasterPromoteRequest, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def promote_master(data: MasterPromoteRequest, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         user = uc.get_user(data.user_id)
         if not user:
             raise HTTPException(status_code=404, detail="Пользователь не найден")
@@ -93,15 +89,10 @@ def promote_master(data: MasterPromoteRequest, authorization: str = Header(...))
 
 
 @router.delete("/masters/{user_id}")
-def demote_master(user_id: int, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def demote_master(user_id: int, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         user = uc.get_user(user_id)
         if not user or user.role != "master":
             raise HTTPException(status_code=404, detail="Мастер не найден")
@@ -124,15 +115,10 @@ def get_master_specializations(user_id: int):
 
 
 @router.post("/masters/{user_id}/specializations", status_code=201)
-def add_master_specialization(user_id: int, data: MasterSpecializationRequest, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def add_master_specialization(user_id: int, data: MasterSpecializationRequest, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         user = uc.get_user(user_id)
         if not user or user.role != "master":
             raise HTTPException(status_code=404, detail="Мастер не найден")
@@ -149,15 +135,10 @@ def add_master_specialization(user_id: int, data: MasterSpecializationRequest, a
 
 
 @router.delete("/masters/{user_id}/specializations/{specialization_id}")
-def remove_master_specialization(user_id: int, specialization_id: int, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def remove_master_specialization(user_id: int, specialization_id: int, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         user = uc.get_user(user_id)
         if not user or user.role != "master":
             raise HTTPException(status_code=404, detail="Мастер не найден")
@@ -172,15 +153,10 @@ def remove_master_specialization(user_id: int, specialization_id: int, authoriza
 
 
 @router.post("/specializations", status_code=201)
-def create_specialization(data: SpecializationCreate, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def create_specialization(data: SpecializationCreate, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         if any(x.name == data.name for x in uc.get_specializations()):
             raise HTTPException(status_code=409, detail="Специализация уже существует")
         spec = uc.create_specialization(data.name)
@@ -189,15 +165,10 @@ def create_specialization(data: SpecializationCreate, authorization: str = Heade
 
 
 @router.patch("/specializations/{specialization_id}")
-def update_specialization(specialization_id: int, data: SpecializationUpdate, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def update_specialization(specialization_id: int, data: SpecializationUpdate, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         spec = uc.get_specialization(specialization_id)
         if not spec:
             raise HTTPException(status_code=404, detail="Специализация не найдена")
@@ -212,15 +183,10 @@ def update_specialization(specialization_id: int, data: SpecializationUpdate, au
 
 
 @router.delete("/specializations/{specialization_id}")
-def delete_specialization(specialization_id: int, authorization: str = Header(...)):
-    token = authorization.removeprefix("Bearer ").strip()
+def delete_specialization(specialization_id: int, authorization: str | None = Header(default=None)):
     with get_session() as s:
         uc = UserCommands(s)
-        admin = uc.get_user_by_key(token)
-        if not admin:
-            raise HTTPException(status_code=401, detail="Токен недействителен")
-        if admin.role != "admin":
-            raise HTTPException(status_code=403, detail="Требуются права администратора")
+        require_roles(s, authorization, ("admin",))
         spec = uc.get_specialization(specialization_id)
         if not spec:
             raise HTTPException(status_code=404, detail="Специализация не найдена")

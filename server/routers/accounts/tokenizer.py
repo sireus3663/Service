@@ -13,6 +13,3 @@ class Tokenizer:
         self.uc.add_token(user_id, key)
         self.db.flush()
         return key
-        
-        
-    

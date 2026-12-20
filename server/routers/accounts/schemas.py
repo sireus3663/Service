@@ -11,12 +11,6 @@ class LoginRequest(BaseModel):
     login: str
     password: str
 
-class DeviceCreate(BaseModel):
-    user_id: int
-    device_type: str
-    model: str
-    serial_number: str
-
 class DeviceCreateRequest(BaseModel):
     device_type: str
     model: str
@@ -27,15 +21,6 @@ class DeviceUpdateRequest(BaseModel):
     model: str | None = None
     serial_number: str | None = None
 
-class OrderCreate(BaseModel):
-    user_id: int
-    device_id: int
-    malfunction: str
-
-class OrderStatusUpdate(BaseModel):
-    status_id: int
-    master_id: int | None = None
-    
 class ActionRequest(BaseModel):
     password: str
 
