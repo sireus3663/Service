@@ -1,9 +1,10 @@
 from fastapi import APIRouter, HTTPException, Header
 from auth_helper import require_roles
-from data_base.CRUD_commands import CatalogCommands, ReviewCommands
+from data_base.CRUD_commands import CatalogCommands, PhotoCommands, ReviewCommands
 from db import get_session
 from logger import log_info
 from routers.catalog.schemas import CatalogItemCreate, CatalogItemUpdate, StockUpdate
+from storage import delete_photo_file
 from routers.catalog.common import (
     ALL_TYPES,
     PART_TYPES,
@@ -92,7 +93,6 @@ def create_catalog_item(data: CatalogItemCreate, authorization: str | None = Hea
             description=data.description.strip(),
             price=data.price,
             lead_time=data.lead_time.strip(),
-            photo_url=data.photo_url.strip(),
             average_rating=0,
             stock_qty=data.stock_qty,
         )
@@ -119,7 +119,7 @@ def update_catalog_item(item_id: int, data: CatalogItemUpdate, authorization: st
                 raise HTTPException(status_code=400, detail="Тип позиции должен быть service или part")
         if "category_id" in fields and cc.get_category(fields["category_id"]) is None:
             raise HTTPException(status_code=404, detail="Категория не найдена")
-        for key in ("description", "lead_time", "photo_url"):
+        for key in ("description", "lead_time"):
             if key in fields:
                 fields[key] = fields[key].strip()
         if fields:
@@ -155,7 +155,14 @@ def delete_catalog_item(item_id: int, authorization: str | None = Header(default
             raise HTTPException(status_code=400, detail="Нельзя удалить позицию, она используется в заявках")
         for rev in list(item.reviews):
             ReviewCommands(s).delete_review(rev)
+        pc = PhotoCommands(s)
+        photo_files = []
+        for photo in list(item.photos):
+            photo_files.append(photo.file_path)
+            pc.delete_photo(photo)
         cc.delete_catalog_item(item)
         s.commit()
+        for file_path in photo_files:
+            delete_photo_file(file_path)
         log_info("Catalog", f"Администратор {admin.login} удалил позицию {item_id}")
         return {"message": f"Позиция {item_id} удалена"}

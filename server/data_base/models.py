@@ -162,11 +162,22 @@ class CatalogItem(Base):
     price: Mapped[Decimal] = mapped_column(Numeric(10, 2))
     lead_time: Mapped[str] = mapped_column(Unicode(50))
     stock_qty: Mapped[int] = mapped_column(Integer, default=0)
-    photo_url: Mapped[str] = mapped_column(Unicode(255))
 
     category: Mapped["Category"] = relationship(back_populates="items")
     order_items: Mapped[list["OrderItem"]] = relationship(back_populates="catalog_item")
     reviews: Mapped[list["Review"]] = relationship(back_populates="item")
+    photos: Mapped[list["CatalogPhoto"]] = relationship(back_populates="item")
+
+
+class CatalogPhoto(Base):
+    __tablename__ = "catalog_photo"
+
+    id: Mapped[int] = mapped_column(primary_key=True)
+    catalog_item_id: Mapped[int] = mapped_column(ForeignKey("catalog_item.id"))
+    file_path: Mapped[str] = mapped_column(Unicode(255))
+    endpoint_path: Mapped[str] = mapped_column(Unicode(255))
+
+    item: Mapped["CatalogItem"] = relationship(back_populates="photos")
 
 
 class Review(Base):

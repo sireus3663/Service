@@ -2,8 +2,9 @@ import re
 from datetime import datetime
 from pathlib import Path
 import openpyxl
-from data_base.CRUD_commands import CatalogCommands, OrderCommands, ReviewCommands, UserCommands
-from logger import log_info
+from data_base.CRUD_commands import CatalogCommands, OrderCommands, PhotoCommands, ReviewCommands, UserCommands
+from logger import log_info, log_warning
+from storage import delete_photo_file, save_upload
 
 ROLE_MAP = {
     "авторизованный клиент": "client",
@@ -59,12 +60,50 @@ def _rows(import_dir: Path, filename: str):
     return list(ws.iter_rows(min_row=2, values_only=True))
 
 
+def _parse_photo_filename(url) -> str | None:
+    raw = str(url or "").strip()
+    if not raw:
+        return None
+    path = raw.split("?", 1)[0].split("#", 1)[0]
+    if path.endswith("/"):
+        return None
+    name = re.split(r"[/\\]", path)[-1].strip()
+    return name or None
+
+
+def _import_photo(import_dir: Path, item, photo_url, pc: PhotoCommands, stats):
+    filename = _parse_photo_filename(photo_url)
+    if filename is None:
+        return
+    source = import_dir / "photos" / filename
+    if not source.is_file():
+        log_warning("Import", f"Фото {filename} для позиции {item.name} не найдено в {source.parent}")
+        return
+    try:
+        with open(source, "rb") as file_obj:
+            _, stored_path = save_upload(file_obj)
+    except Exception as exc:
+        log_warning("Import", f"Не удалось импортировать фото {filename} для позиции {item.name}: {exc}")
+        return
+    try:
+        photo = pc.create_photo(
+            catalog_item_id=item.id,
+            file_path=stored_path,
+            endpoint_path="",
+        )
+        photo.endpoint_path = f"/api/catalog/photo/{photo.id}"
+    except BaseException:
+        delete_photo_file(stored_path)
+        raise
+    stats["photos"] += 1
+
+
 def import_all(db_core, import_way):
     import_dir = Path(import_way)
     if not import_dir.is_dir():
         raise FileNotFoundError(f"Папка импорта не найдена: {import_dir}")
 
-    stats = {"users": 0, "devices": 0, "categories": 0, "items": 0, "orders": 0, "reviews": 0}
+    stats = {"users": 0, "devices": 0, "categories": 0, "items": 0, "photos": 0, "orders": 0, "reviews": 0}
 
     db_core.create_admin()
 
@@ -73,6 +112,7 @@ def import_all(db_core, import_way):
         cc = CatalogCommands(s)
         oc = OrderCommands(s)
         rc = ReviewCommands(s)
+        pc = PhotoCommands(s)
 
         # 1) пользователи, специализации и устройства
         spec_cache = {sp.name: sp for sp in uc.get_specializations()}
@@ -136,12 +176,12 @@ def import_all(db_core, import_way):
                     description=str(desc or "").strip(),
                     price=float(price or 0),
                     lead_time=str(lead_time or "").strip(),
-                    photo_url=str(photo_url or "").strip(),
                     average_rating=float(rating or 0),
                     stock_qty=int(stock_qty) if stock_qty is not None else 0,
                 )
                 existing_items[item_name] = item
                 stats["items"] += 1
+                _import_photo(import_dir, item, photo_url, pc, stats)
             sku_to_item[str(sku).strip()] = item
 
         # 3) статусы и заявки
