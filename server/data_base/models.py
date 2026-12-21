@@ -10,7 +10,15 @@ from sqlalchemy.orm import *
 class Base(DeclarativeBase):
     pass
 
-
+class Token(Base):
+    __tablename__ = "token"
+    id: Mapped[int] = mapped_column(primary_key=True)
+    user_id: Mapped[int] = mapped_column(ForeignKey("user.id"))
+    created_at: Mapped[datetime] = mapped_column(DateTime, default=datetime.now)
+    key: Mapped[str] = mapped_column(Unicode(128))
+    
+    
+    
 class User(Base):
     __tablename__ = "user"
 
