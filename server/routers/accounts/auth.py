@@ -21,15 +21,20 @@ def _check_password(password: str, password_hash: str) -> bool:
 
 @router.post("/register", status_code=201)
 def register(data: RegisterRequest):
+    login_val = data.login.strip()
+    email_val = data.email.strip()
+    full_name_val = data.full_name.strip()
+    if not login_val or not email_val or not full_name_val or not data.password.strip():
+        raise HTTPException(status_code=400, detail="Обязательные поля не могут быть пустыми")
     with get_session() as s:
         uc = UserCommands(s)
         t = Tokenizer(s, uc)
-        if uc.get_user_by_login(data.login):
+        if uc.get_user_by_login(login_val):
             raise HTTPException(status_code=409, detail="Логин уже занят")
-        if uc.get_user_by_email(data.email):
+        if uc.get_user_by_email(email_val):
             raise HTTPException(status_code=409, detail="Пользователь с таким емаил уже существует")
         password_hash = bcrypt.hashpw(data.password.encode(), bcrypt.gensalt()).decode()
-        user = uc.create_user(data.login, data.email, password_hash, data.full_name, data.phone)
+        user = uc.create_user(login_val, email_val, password_hash, full_name_val, data.phone.strip())
         token = t.create_token(user.id)
         s.commit()
         log_info("Auth", f"Регистрация пользователя {user.login}")
@@ -114,6 +119,8 @@ def change_password(data: ChagePasswordRequest, authorization: str | None = Head
         user = get_token_user(s, authorization)
         if not _check_password(data.old_password, user.password_hash):
             raise HTTPException(status_code=401, detail="Отказанно")
+        if not data.new_password.strip():
+            raise HTTPException(status_code=400, detail="Новый пароль не может быть пустым")
         if data.old_password == data.new_password:
             raise HTTPException(status_code=400, detail="пароль не может быть одинаковым")
         uc = UserCommands(s)
