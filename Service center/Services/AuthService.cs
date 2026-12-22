@@ -1,4 +1,5 @@
-﻿using System.Collections.Generic;
+﻿using System;
+using System.Collections.Generic;
 using System.Threading.Tasks;
 using Service_center.Client.Models;
 
@@ -27,7 +28,7 @@ public class AuthService
         };
         var result = await _api.PostAsync<AuthResponse>("auth/register", body);
         if (result != null)
-            SaveAuth(result);
+            await SaveAuthAsync(result);
         return result;
     }
 
@@ -40,13 +41,19 @@ public class AuthService
         };
         var result = await _api.PostAsync<AuthResponse>("auth/login", body);
         if (result != null)
-            SaveAuth(result);
+            await SaveAuthAsync(result);
         return result;
     }
 
     public async Task Logout()
     {
-        await _api.PostAsync<Dictionary<string, string>>("auth/logout");
+        try
+        {
+            await _api.PostAsync<Dictionary<string, string>>("auth/logout");
+        }
+        catch (Exception)
+        {
+        }
         _api.Token = null;
         _session.Clear();
     }
@@ -78,7 +85,13 @@ public class AuthService
         return result.Token;
     }
 
-    private void SaveAuth(AuthResponse result)
+    public async Task<List<User>> GetUsers()
+    {
+        var users = await _api.GetAsync<List<User>>("auth/users");
+        return users ?? new List<User>();
+    }
+
+    private async Task SaveAuthAsync(AuthResponse result)
     {
         var user = new User
         {
@@ -90,5 +103,14 @@ public class AuthService
         };
         _api.Token = result.Token;
         _session.SetSession(user, result.Token);
+        try
+        {
+            var me = await _api.GetAsync<User>("auth/me");
+            if (me != null)
+                _session.SetSession(me, result.Token);
+        }
+        catch (Exception)
+        {
+        }
     }
 }

@@ -71,6 +71,13 @@ public class Category
     public int ItemsCount { get; set; }
 }
 
+// Фото позиции каталога
+public class CatalogPhoto
+{
+    public int Id { get; set; }
+    public string Url { get; set; } = string.Empty;
+}
+
 // Позиция каталога: услуга или запчасть
 public class CatalogItem
 {
@@ -83,7 +90,9 @@ public class CatalogItem
     public decimal Price { get; set; }
     public string LeadTime { get; set; } = string.Empty;
     public int? StockQty { get; set; }
+    public string CompatibleModels { get; set; } = string.Empty;
     public string PhotoUrl { get; set; } = string.Empty;
+    public List<CatalogPhoto> Photos { get; set; } = new();
     public decimal? AverageRating { get; set; }
     public List<Review> Reviews { get; set; } = new();
 }
@@ -121,8 +130,6 @@ public class OrderItem
 // Запись истории и статуса заявки
 public class OrderStatusHistory
 {
-    public int Id { get; set; }
-    public int OrderId { get; set; }
     public int StatusId { get; set; }
     public string StatusName { get; set; } = string.Empty;
     public DateTime ChangedAt { get; set; }

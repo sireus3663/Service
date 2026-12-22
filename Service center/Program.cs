@@ -19,17 +19,8 @@ internal static class Program
         var deviceService = new DeviceService(api);
         var catalogService = new CatalogService(api);
         var orderService = new OrderService(api);
+        var roleService = new RoleService(api);
 
-        while (true)
-        {
-            using var loginForm = new LoginForm(authService);
-            if (loginForm.ShowDialog() != DialogResult.OK)
-                break;
-
-            using var mainForm = new MainForm(api, session, authService, deviceService, catalogService, orderService);
-            Application.Run(mainForm);
-            if (!mainForm.LogoutRequested)
-                break;
-        }
+        Application.Run(new MainForm(api, session, authService, deviceService, catalogService, orderService, roleService));
     }
 }

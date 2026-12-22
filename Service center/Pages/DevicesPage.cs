@@ -15,9 +15,11 @@ public class DevicesPage : PageBase
     private TextBox _txtModel = null!;
     private TextBox _txtSerial = null!;
     private Button _btnAdd = null!;
+    private Button _btnEdit = null!;
     private Button _btnDelete = null!;
     private Button _btnRefresh = null!;
     private DataGridView _grid = null!;
+    private int? _editingId;
 
     public DevicesPage(DeviceService deviceService)
     {
@@ -64,10 +66,18 @@ public class DevicesPage : PageBase
         };
         _btnAdd.Click += BtnAdd_Click;
 
+        _btnEdit = new Button
+        {
+            Text = "Изменить",
+            Location = new Point(568, 50),
+            Size = new Size(95, 28)
+        };
+        _btnEdit.Click += BtnEdit_Click;
+
         _btnDelete = new Button
         {
             Text = "Удалить",
-            Location = new Point(570, 50),
+            Location = new Point(671, 50),
             Size = new Size(95, 28)
         };
         _btnDelete.Click += BtnDelete_Click;
@@ -75,7 +85,7 @@ public class DevicesPage : PageBase
         _btnRefresh = new Button
         {
             Text = "Обновить",
-            Location = new Point(675, 50),
+            Location = new Point(774, 50),
             Size = new Size(95, 28)
         };
         _btnRefresh.Click += BtnRefresh_Click;
@@ -112,6 +122,7 @@ public class DevicesPage : PageBase
         Controls.Add(_txtModel);
         Controls.Add(_txtSerial);
         Controls.Add(_btnAdd);
+        Controls.Add(_btnEdit);
         Controls.Add(_btnDelete);
         Controls.Add(_btnRefresh);
         Controls.Add(_grid);
@@ -142,7 +153,15 @@ public class DevicesPage : PageBase
         _btnAdd.Enabled = false;
         try
         {
-            await _deviceService.CreateDevice(deviceType, model, serial);
+            if (_editingId.HasValue)
+            {
+                await _deviceService.UpdateDevice(_editingId.Value, deviceType, model, serial);
+                ResetEditState();
+            }
+            else
+            {
+                await _deviceService.CreateDevice(deviceType, model, serial);
+            }
             _txtType.Text = "";
             _txtModel.Text = "";
             _txtSerial.Text = "";
@@ -158,6 +177,38 @@ public class DevicesPage : PageBase
         }
     }
 
+    private void BtnEdit_Click(object? sender, EventArgs e)
+    {
+        if (_editingId.HasValue)
+        {
+            ResetEditState();
+            _txtType.Text = "";
+            _txtModel.Text = "";
+            _txtSerial.Text = "";
+            return;
+        }
+        if (_grid.SelectedRows.Count == 0)
+        {
+            _lblInfo.Text = "Выберите устройство в таблице";
+            return;
+        }
+        var row = _grid.SelectedRows[0];
+        _editingId = Convert.ToInt32(row.Cells["Id"].Value);
+        _txtType.Text = Convert.ToString(row.Cells["Type"].Value) ?? "";
+        _txtModel.Text = Convert.ToString(row.Cells["Model"].Value) ?? "";
+        _txtSerial.Text = Convert.ToString(row.Cells["Serial"].Value) ?? "";
+        _btnAdd.Text = "Сохранить";
+        _btnEdit.Text = "Отмена";
+        _lblInfo.Text = "Измените данные и нажмите «Сохранить»";
+    }
+
+    private void ResetEditState()
+    {
+        _editingId = null;
+        _btnAdd.Text = "Добавить";
+        _btnEdit.Text = "Изменить";
+    }
+
     private async void BtnDelete_Click(object? sender, EventArgs e)
     {
         if (_grid.SelectedRows.Count == 0)
@@ -171,6 +222,7 @@ public class DevicesPage : PageBase
         try
         {
             await _deviceService.DeleteDevice(deviceId);
+            ResetEditState();
             await LoadDataAsync();
         }
         catch (Exception ex)

@@ -73,7 +73,7 @@ public class CatalogService
         string description = "",
         string leadTime = "",
         int stockQty = 0,
-        string photoUrl = "")
+        string compatibleModels = "")
     {
         var body = new
         {
@@ -83,8 +83,7 @@ public class CatalogService
             Description = description,
             Price = price,
             LeadTime = leadTime,
-            StockQty = stockQty,
-            PhotoUrl = photoUrl
+            StockQty = stockQty
         };
         return await _api.PostAsync<CatalogItem>("catalog", body);
     }
@@ -97,8 +96,7 @@ public class CatalogService
         string? description = null,
         decimal? price = null,
         string? leadTime = null,
-        int? stockQty = null,
-        string? photoUrl = null)
+        int? stockQty = null)
     {
         var body = new
         {
@@ -108,8 +106,7 @@ public class CatalogService
             Description = description,
             Price = price,
             LeadTime = leadTime,
-            StockQty = stockQty,
-            PhotoUrl = photoUrl
+            StockQty = stockQty
         };
         return await _api.PutAsync<CatalogItem>($"catalog/{itemId}", body);
     }
@@ -128,6 +125,22 @@ public class CatalogService
         await _api.DeleteAsync<Dictionary<string, string>>($"catalog/{itemId}");
     }
 
+    public async Task<List<CatalogPhoto>> GetItemPhotos(int itemId)
+    {
+        var photos = await _api.GetAsync<List<CatalogPhoto>>($"catalog/{itemId}/photos");
+        return photos ?? new List<CatalogPhoto>();
+    }
+
+    public async Task<CatalogPhoto?> UploadItemPhoto(int itemId, string filePath)
+    {
+        return await _api.PostFileAsync<CatalogPhoto>($"catalog/{itemId}/photos", filePath);
+    }
+
+    public async Task DeleteItemPhoto(int itemId, int photoId)
+    {
+        await _api.DeleteAsync<Dictionary<string, string>>($"catalog/{itemId}/photos/{photoId}");
+    }
+
     public async Task<List<Review>> GetReviews(int itemId)
     {
         var reviews = await _api.GetAsync<List<Review>>($"catalog/{itemId}/reviews");
@@ -136,7 +149,6 @@ public class CatalogService
 
     public async Task<Review?> CreateReview(
         int itemId,
-        int userId,
         int rating,
         string reviewText,
         int? orderId = null,
@@ -144,7 +156,6 @@ public class CatalogService
     {
         var body = new
         {
-            UserId = userId,
             Rating = rating,
             ReviewText = reviewText,
             OrderId = orderId,
@@ -156,6 +167,12 @@ public class CatalogService
     public async Task<List<Review>> GetUserReviews(int userId)
     {
         var reviews = await _api.GetAsync<List<Review>>($"catalog/reviews/user/{userId}");
+        return reviews ?? new List<Review>();
+    }
+
+    public async Task<List<Review>> GetMyReviews()
+    {
+        var reviews = await _api.GetAsync<List<Review>>("catalog/reviews/my");
         return reviews ?? new List<Review>();
     }
 

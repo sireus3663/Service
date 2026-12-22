@@ -19,6 +19,12 @@ public class DeviceService
         return devices ?? new List<Device>();
     }
 
+    public async Task<List<Device>> GetUserDevices(int userId)
+    {
+        var devices = await _api.GetAsync<List<Device>>($"device/user/{userId}");
+        return devices ?? new List<Device>();
+    }
+
     public async Task<Device?> CreateDevice(string deviceType, string model, string serialNumber)
     {
         var body = new

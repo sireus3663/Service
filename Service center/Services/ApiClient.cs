@@ -1,4 +1,5 @@
-﻿using System.Net.Http;
+﻿using System.IO;
+using System.Net.Http;
 using System.Text;
 using System.Text.Json;
 using System.Text.Json.Serialization;
@@ -47,6 +48,31 @@ public class ApiClient
     public async Task<T?> DeleteAsync<T>(string endpoint)
     {
         return await SendAsync<T>(HttpMethod.Delete, endpoint, null);
+    }
+
+    public async Task<T?> PostFileAsync<T>(string endpoint, string filePath)
+    {
+        using var request = new HttpRequestMessage(HttpMethod.Post, BuildUrl(endpoint));
+
+        if (!string.IsNullOrEmpty(Token))
+            request.Headers.TryAddWithoutValidation("Authorization", $"Bearer {Token}");
+
+        using var form = new MultipartFormDataContent();
+        using var stream = File.OpenRead(filePath);
+        using var file = new StreamContent(stream);
+        form.Add(file, "file", Path.GetFileName(filePath));
+        request.Content = form;
+
+        using var response = await _httpClient.SendAsync(request);
+        string content = await response.Content.ReadAsStringAsync();
+
+        if (!response.IsSuccessStatusCode)
+            throw new Exception(GetErrorMessage(content));
+
+        if (string.IsNullOrWhiteSpace(content))
+            return default;
+
+        return JsonSerializer.Deserialize<T>(content, _jsonOptions);
     }
 
     private async Task<T?> SendAsync<T>(HttpMethod method, string endpoint, object? body)
