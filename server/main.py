@@ -8,6 +8,7 @@ from routers.accounts import router as accounts_router
 from routers.catalog import router as catalog_router
 from routers.orders import router as orders_router
 from db import get_session
+from storage import get_photo_dir
 
 app = FastAPI(title="Сервисный центр API")
 app.add_middleware(
@@ -58,6 +59,7 @@ def find_free_port():
 def run():
     try:
         get_session() # костыль для инициализации бд до старта сервера. Исправить потом
+        get_photo_dir()
         port = find_free_port()
         log_info("Server", f"Запуск сервера на http://127.0.0.1:{port}")
         uvicorn.run("main:app", host="127.0.0.1", port=port, reload=True)

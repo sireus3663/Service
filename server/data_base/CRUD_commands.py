@@ -1,4 +1,4 @@
-from data_base.models import Token, User, Device, Specialization, MasterSpecialization, Order, OrderItem, OrderStatusHistory, Status, Category, CatalogItem, Review
+from data_base.models import Token, User, Device, Specialization, MasterSpecialization, Order, OrderItem, OrderStatusHistory, Status, Category, CatalogItem, CatalogPhoto, Review
 
 
 class UserCommands:
@@ -260,11 +260,11 @@ class CatalogCommands:
         self.db.delete(category)
 
     def create_catalog_item(self, name, item_type, category_id, description,
-                            price, lead_time, photo_url, average_rating=0,
+                            price, lead_time, average_rating=0,
                             stock_qty=0):
         item = CatalogItem(name=name, item_type=item_type, category_id=category_id,
                            description=description, price=price, lead_time=lead_time,
-                           photo_url=photo_url, average_rating=average_rating,
+                           average_rating=average_rating,
                            stock_qty=stock_qty)
         self.db.add(item)
         self.db.flush()
@@ -299,6 +299,36 @@ class CatalogCommands:
 
     def delete_catalog_item(self, catalog_item):
         self.db.delete(catalog_item)
+
+
+class PhotoCommands:
+    def __init__(self, db):
+        self.db = db
+
+    def create_photo(self, catalog_item_id, file_path, endpoint_path):
+        photo = CatalogPhoto(catalog_item_id=catalog_item_id, file_path=file_path,
+                             endpoint_path=endpoint_path)
+        self.db.add(photo)
+        self.db.flush()
+        return photo
+
+    def get_photo(self, photo_id):
+        return self.db.get(CatalogPhoto, photo_id)
+
+    def get_photos_by_item(self, catalog_item_id):
+        return (self.db.query(CatalogPhoto)
+                .filter(CatalogPhoto.catalog_item_id == catalog_item_id)
+                .order_by(CatalogPhoto.id)
+                .all())
+
+    def update_photo(self, photo, **fields):
+        for key, value in fields.items():
+            setattr(photo, key, value)
+        self.db.flush()
+        return photo
+
+    def delete_photo(self, photo):
+        self.db.delete(photo)
 
 
 class ReviewCommands:

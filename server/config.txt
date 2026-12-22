@@ -1,2 +1,4 @@
-db_server=
-import_way=
+db_server=(localdb)\MSSQLLocalDB
+import_way=C:\Users\misha\OneDrive\Desktop\страх\service\imports
+photos_way=C:\Users\misha\OneDrive\Desktop\страх\service\server\uploads
+max_photo_mb=5с

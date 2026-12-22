@@ -52,8 +52,16 @@ def review_dict(rev):
         "created_at": rev.created_at,
     }
 
+def photo_dict(photo):
+    return {
+        "id": photo.id,
+        "url": f"/api/catalog/photo/{photo.id}",
+    }
+
+
 def item_summary(item):
     category_name = item.category.name if item.category is not None else ""
+    photo_list = [photo_dict(p) for p in sorted(item.photos, key=lambda p: p.id)]
     return {
         "id": item.id,
         "name": item.name,
@@ -64,7 +72,8 @@ def item_summary(item):
         "price": float(item.price),
         "lead_time": item.lead_time,
         "stock_qty": item.stock_qty,
-        "photo_url": item.photo_url,
+        "photo_url": photo_list[0]["url"] if photo_list else "",
+        "photos": photo_list,
         "average_rating": item.average_rating,
     }
 

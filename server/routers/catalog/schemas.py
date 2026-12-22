@@ -16,7 +16,6 @@ class CatalogItemCreate(BaseModel):
     price: float = Field(ge=0)
     lead_time: str = ""
     stock_qty: int = Field(default=0, ge=0)
-    photo_url: str = ""
 
 class CatalogItemUpdate(BaseModel):
     name: str | None = None
@@ -26,7 +25,6 @@ class CatalogItemUpdate(BaseModel):
     price: float | None = Field(default=None, ge=0)
     lead_time: str | None = None
     stock_qty: int | None = Field(default=None, ge=0)
-    photo_url: str | None = None
 
 class StockUpdate(BaseModel):
     stock_qty: int = Field(ge=0)

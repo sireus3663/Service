@@ -6,3 +6,4 @@ config.txt
 .env
 logs/
 *.log
+uploads/
