@@ -1,58 +1,58 @@
-# Сервисный центр — клиент
-
-Клиент на C# .NET 8 (WinForms). Сервер на Python (FastAPI) и SQL Server находится в соседней папке `server and data base`.
+# Service Center API
 
 ## Запуск сервера
 
-1. Проверить SQL Server:
 ```powershell
-Get-Service 'MSSQL$SQLEXPRESS'
-Start-Service 'MSSQL$SQLEXPRESS'
+python -m pip install -r requirements.txt
+python main.py
 ```
 
-2. Проверить `server and data base\server\config.txt` (UTF-8 без BOM):
+Сервер сам подбирает свободный порт начиная с `8000` и пишет лог в `logs/server.log`.
+
+## Конфигурация
+
+Файл `config.txt` в корне `server/`:
+
 ```ini
-db_server=.\SQLEXPRESS
-import_way=C:\Users\User\Desktop\Service Center\server and data base\imports
+db_server=(localdb)\MSSQLLocalDB
+import_way=C:\path\to\excel\files
+photos_way=
+max_photo_mb=5
 ```
 
-3. Установить зависимости и запустить сервер:
-```powershell
-cd "C:\Users\User\Desktop\Service Center\server and data base\server"
-& "C:\Users\User\AppData\Local\Python\bin\python.exe" -m pip install -r requirements.txt
-& "C:\Users\User\AppData\Local\Python\bin\python.exe" main.py
-```
+- `db_server` — обязательный параметр, имя SQL Server/LocalDB.
+- `import_way` — необязательная папка с Excel-файлами для первичного импорта.
+  Если параметр не задан, база создаётся пустой. Импорт выполняется только
+  при создании новой базы данных из четырёх файлов:
+  `Service_Users_import.xlsx`, `Service_Catalog_import.xlsx`,
+  `Service_Orders_import.xlsx`, `Service_Reviews_import.xlsx`.
+- `photos_way` — необязательная папка для файлов фото каталога,
+  по умолчанию `server/uploads/catalog`.
+- `max_photo_mb` — максимальный размер одного фото в мегабайтах, по умолчанию `5`.
 
-Сервер работает на `http://127.0.0.1:8000`. Проверка:
-```powershell
-Invoke-WebRequest -Uri "http://127.0.0.1:8000/api/health" -UseBasicParsing
-```
-Ожидается `{"status":"ok"}`.
+## Авторизация
 
-## Запуск клиента
+- `POST /api/auth/register` — регистрация клиента.
+- `POST /api/auth/login` — вход, возвращает токен.
+- `GET /api/auth/me` — текущий пользователь.
+- `GET /api/auth/users` — список пользователей (только администратор).
+- Изменение каталога, статусов, ролей и удаление заявок доступно только администратору.
+- Работа с заявками и добавление позиций — мастеру или администратору.
+- Пароли хранятся в виде bcrypt-хешей
 
-```powershell
-cd "C:\Users\User\Desktop\Service Center\client"
-dotnet build "Service center.sln"
-dotnet run --project "Service center\Service center.csproj"
-```
+## Фото каталога
 
-## Проверка работы
+Файлы хранятся в папке (`photos_way`), а в таблице `catalog_photo` — путь к файлу
+и URL эндпоинта. Позиция каталога может иметь несколько фото (галерея).
 
-1. Войти с логином `admin` и паролем `admin`.
-2. «Каталог»: должно быть 8 позиций, работают поиск и фильтр по типу.
-3. «Профиль»: отображаются логин, имя, email, роль, токен.
-4. «Устройства»: у `admin` список пустой; нажмите «Регистрация», создайте нового пользователя и добавьте ему устройство, например `Планшет` / `iPad Air` / `SN-TEST-001`.
-5. «Мои заявки»: у нового пользователя список пустой.
-6. Нажмите «Выйти» и войдите под созданным пользователем.
-
-## Учётные записи
-
-| Логин | Роль | Пароль |
-|---|---|---|
-| `admin` | администратор | `admin` |
-| `admin_volkova` | администратор | не задан (импорт из Excel) |
-| `client_ivanov`, `client_smirnova`, `client_orlov`, `client_lebedeva` | клиент | не задан (импорт из Excel) |
-| `master_petrov`, `master_kuzmin`, `master_sokolov` | мастер | не задан (импорт из Excel) |
-
-Войти можно только под `admin / admin`: у импортированных пользователей в Excel неполные хэши паролей. Новых пользователей создавайте кнопкой «Регистрация».
+- `GET /api/catalog/{item_id}/photos` — список фото позиции (по возрастанию `id`).
+- При первичном импорте ссылки на фото из `Service_Catalog_import.xlsx` разбираются
+  на имя файла, файлы копируются из `<import_way>/photos` в папку фото под
+  уникальными именами и привязываются к позициям каталога.
+- `GET /api/catalog/photo/{photo_id}` — файл фото.
+- `POST /api/catalog/{item_id}/photos` — загрузка фото (только администратор),
+  `multipart/form-data`: поле `file` (JPEG, PNG, WebP или AVIF).
+- `DELETE /api/catalog/{item_id}/photos/{photo_id}` — удаление фото
+  (только администратор).
+- В выдаче каталога у позиции есть список `photos`; `photo_url` вычисляется
+  как URL первого фото или пустая строка, если фото нет.

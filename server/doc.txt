@@ -1,0 +1,909 @@
+====================================================================
+                        SERVICE CENTER API
+                   Документация (doc.txt)
+====================================================================
+
+ОБЩИЕ СВЕДЕНИЯ
+--------------------------------------------------------------------
+Базовый адрес:      http://127.0.0.1:<port>   (порт подбирается автоматически от 8000)
+Префикс всех API:   /api
+Автодокументация:   /docs  (Swagger UI),  /redoc,  /openapi.json
+Формат данных:      JSON (кроме загрузки/выдачи файлов фото)
+
+АВТОРИЗАЦИЯ
+--------------------------------------------------------------------
+Схема: Bearer-токен.
+Заголовок:  Authorization: Bearer <token>
+Токен выдаётся при register / login / change-password.
+Токен — строка из 128 hex-символов.
+
+Роли пользователей:
+  client  - клиент (по умолчанию)
+  master  - мастер
+  admin   - администратор
+  guest   - (публчный) условная роль для юзера без аккаунта (нигде не фигурирует, но подразумевается под запросами без токена)
+
+ФОРМАТ ОШИБОК
+--------------------------------------------------------------------
+Все ошибки возвращаются в виде JSON:
+  { "detail": "текст ошибки" }
+
+Основные коды:
+  200 - успех
+  201 - создано
+  400 - некорректные данные
+  401 - требуется авторизация / неверный токен или пароль
+  403 - недостаточно прав
+  404 - объект не найден
+  409 - конфликт (дубликат)
+  413 - файл слишком большой
+  500 - внутренняя ошибка сервера
+
+СОГЛАШЕНИЯ В ПРИМЕРАХ
+--------------------------------------------------------------------
+Значения в примерах ответов — условные (placeholder), показывают структуру
+и типы полей, а не реальные данные:
+  "string"   - строка
+  0          - целое число
+  0.0        - число с плавающей точкой
+  true       - логическое
+  null       - пустое/необязательное значение
+  "datetime" - дата-время (ISO-строка)
+  []         - пустой массив
+
+
+====================================================================
+1. HEALTH
+====================================================================
+
+GET /api/health
+  Доступ: публичный
+  Принимается: ничего
+  Отдаётся:
+    { "status": "ok" }
+
+
+====================================================================
+2. AUTH — /api/auth
+====================================================================
+
+POST /api/auth/register
+  Доступ: публичный
+  Принимается (JSON):
+    {
+      "login": "string",        // обязательный, уникальный
+      "email": "string",        // обязательный, уникальный
+      "password": "string",     // обязательный
+      "full_name": "string",    // обязательный
+      "phone": "string"         // необязательный, по умолчанию ""
+    }
+  Отдаётся (201):
+    {
+      "user_id": 0,
+      "login": "string",
+      "email": "string",
+      "full_name": "string",
+      "role": "string",         // "client"
+      "token": "string"
+    }
+  Ошибки:
+    409 - логин уже занят / email уже существует
+
+POST /api/auth/login
+  Доступ: публичный
+  Принимается (JSON):
+    {
+      "login": "string",
+      "password": "string"
+    }
+  Отдаётся:
+    {
+      "user_id": 0,
+      "login": "string",
+      "email": "string",
+      "full_name": "string",
+      "role": "string",
+      "token": "string"
+    }
+  Ошибки:
+    401 - неверный логин или пароль
+
+GET /api/auth/me
+  Доступ: любой авторизованный
+  Принимается: заголовок Authorization
+  Отдаётся:
+    {
+      "id": 0,
+      "login": "string",
+      "email": "string",
+      "full_name": "string",
+      "phone": "string",
+      "role": "string",
+      "created_at": "datetime"
+    }
+  Ошибки:
+    401 - нет/неверный токен
+
+GET /api/auth/users
+  Доступ: admin
+  Принимается: заголовок Authorization
+  Отдаётся (массив):
+    [
+      {
+        "id": 0,
+        "login": "string",
+        "email": "string",
+        "full_name": "string",
+        "phone": "string",
+        "role": "string",
+        "created_at": "datetime"
+      }
+    ]
+  Ошибки:
+    401 - нет/неверный токен
+    403 - недостаточно прав
+
+POST /api/auth/logout
+  Доступ: любой авторизованный
+  Принимается: заголовок Authorization
+  Отдаётся:
+    { "detail": "Операция выполнена" }
+  Ошибки:
+    401 - нет/неверный токен
+
+POST /api/auth/terminate-all-sessions
+  Доступ: любой авторизованный
+  Принимается (JSON):
+    { "password": "string" }
+  Отдаётся:
+    { "detail": "Операция выполнена" }
+  Ошибки:
+    401 - неверный пароль / нет токена
+
+POST /api/auth/change-password
+  Доступ: любой авторизованный
+  Принимается (JSON):
+    {
+      "old_password": "string",
+      "new_password": "string"
+    }
+  Отдаётся (новый токен):
+    { "token": "string" }
+  Ошибки:
+    401 - неверный старый пароль / нет токена
+    400 - новый пароль совпадает со старым
+
+
+====================================================================
+3. DEVICE — /api/device  (устройства пользователя)
+====================================================================
+
+GET /api/device
+  Доступ: любой авторизованный
+  Принимается: заголовок Authorization
+  Отдаётся (массив):
+    [
+      {
+        "id": 0,
+        "device_type": "string",
+        "model": "string",
+        "serial_number": "string",
+        "created_at": "datetime"
+      }
+    ]
+  Ошибки:
+    401 - нет/неверный токен
+
+POST /api/device
+  Доступ: любой авторизованный
+  Принимается (JSON):
+    {
+      "device_type": "string",
+      "model": "string",
+      "serial_number": "string"
+    }
+  Отдаётся (201):
+    {
+      "id": 0,
+      "device_type": "string",
+      "model": "string",
+      "serial_number": "string",
+      "created_at": "datetime"
+    }
+  Ошибки:
+    401 - нет/неверный токен
+
+PATCH /api/device/{device_id}
+  Доступ: любой авторизованный (только своё устройство)
+  Принимается (JSON, все поля необязательные):
+    {
+      "device_type": "string",   // необязательно
+      "model": "string",         // необязательно
+      "serial_number": "string"  // необязательно
+    }
+  Отдаётся:
+    {
+      "id": 0,
+      "device_type": "string",
+      "model": "string",
+      "serial_number": "string",
+      "created_at": "datetime"
+    }
+  Ошибки:
+    404 - устройство не найдено
+    403 - чужое устройство
+    400 - нет полей для изменения
+
+DELETE /api/device/{device_id}
+  Доступ: любой авторизованный (только своё устройство)
+  Принимается: заголовок Authorization
+  Отдаётся:
+    { "detail": "Устройство удалено" }
+  Ошибки:
+    404 - устройство не найдено
+    403 - чужое устройство
+
+
+====================================================================
+4. РОЛИ И МАСТЕРА — /api/role
+====================================================================
+
+GET /api/role/masters
+  Доступ: публичный
+  Отдаётся (массив мастеров):
+    [
+      {
+        "id": 0,
+        "login": "string",
+        "email": "string",
+        "full_name": "string",
+        "phone": "string",
+        "role": "master",
+        "specializations": [
+          { "id": 0, "name": "string" }
+        ]
+      }
+    ]
+
+GET /api/role/masters/{user_id}
+  Доступ: публичный
+  Отдаётся:
+    {
+      "id": 0,
+      "login": "string",
+      "email": "string",
+      "full_name": "string",
+      "phone": "string",
+      "role": "master",
+      "specializations": [
+        { "id": 0, "name": "string" }
+      ]
+    }
+  Ошибки:
+    404 - мастер не найден
+
+POST /api/role/masters
+  Доступ: admin
+  Принимается (JSON):
+    { "user_id": 0 }
+  Отдаётся (201):
+    {
+      "id": 0,
+      "login": "string",
+      "email": "string",
+      "full_name": "string",
+      "phone": "string",
+      "role": "master",
+      "specializations": [
+        { "id": 0, "name": "string" }
+      ]
+    }
+  Ошибки:
+    404 - пользователь не найден
+    409 - пользователь уже master или admin
+
+DELETE /api/role/masters/{user_id}
+  Доступ: admin
+  Отдаётся:
+    { "detail": "Роль мастера снята" }
+  Ошибки:
+    404 - мастер не найден
+
+GET /api/role/specializations
+  Доступ: публичный
+  Отдаётся (массив):
+    [ { "id": 0, "name": "string" } ]
+
+POST /api/role/specializations
+  Доступ: admin
+  Принимается (JSON):
+    { "name": "string" }
+  Отдаётся (201):
+    { "id": 0, "name": "string" }
+  Ошибки:
+    409 - специализация уже существует
+
+PATCH /api/role/specializations/{specialization_id}
+  Доступ: admin
+  Принимается (JSON, все поля необязательные):
+    { "name": "string" }
+  Отдаётся:
+    { "id": 0, "name": "string" }
+  Ошибки:
+    404 - специализация не найдена
+    400 - нет полей для изменения
+    409 - специализация уже существует
+
+DELETE /api/role/specializations/{specialization_id}
+  Доступ: admin
+  Отдаётся:
+    { "detail": "Специализация удалена" }
+  Ошибки:
+    404 - специализация не найдена
+
+GET /api/role/masters/{user_id}/specializations
+  Доступ: публичный
+  Отдаётся (массив):
+    [ { "id": 0, "name": "string" } ]
+  Ошибки:
+    404 - мастер не найден
+
+POST /api/role/masters/{user_id}/specializations
+  Доступ: admin
+  Принимается (JSON):
+    { "specialization_id": 0 }
+  Отдаётся (201, список специализаций мастера):
+    [ { "id": 0, "name": "string" } ]
+  Ошибки:
+    404 - мастер не найден / специализация не найдена
+    409 - специализация уже назначена
+
+DELETE /api/role/masters/{user_id}/specializations/{specialization_id}
+  Доступ: admin
+  Отдаётся (обновлённый список специализаций мастера):
+    [ { "id": 0, "name": "string" } ]
+  Ошибки:
+    404 - мастер не найден / специализация не назначена
+
+
+====================================================================
+5. КАТАЛОГ — /api/catalog
+====================================================================
+
+5.1 КАТЕГОРИИ
+--------------------------------------------------------------------
+
+GET /api/catalog/categories
+  Доступ: публичный
+  Отдаётся (массив):
+    [
+      {
+        "id": 0,
+        "name": "string",
+        "description": "string",
+        "items_count": 0
+      }
+    ]
+
+POST /api/catalog/categories
+  Доступ: admin
+  Принимается (JSON):
+    {
+      "name": "string",         // минимум 1 символ
+      "description": "string"   // необязательно, по умолчанию ""
+    }
+  Отдаётся (201):
+    { "id": 0, "name": "string", "description": "string", "items_count": 0 }
+  Ошибки:
+    400 - пустое название
+    409 - категория с таким названием уже существует
+
+PUT /api/catalog/categories/{category_id}
+  Доступ: admin
+  Принимается (JSON, все поля необязательные):
+    {
+      "name": "string",
+      "description": "string"
+    }
+  Отдаётся:
+    { "id": 0, "name": "string", "description": "string", "items_count": 0 }
+  Ошибки:
+    404 - категория не найдена
+    400 - пустое название
+    409 - категория с таким названием уже существует
+
+DELETE /api/catalog/categories/{category_id}
+  Доступ: admin
+  Отдаётся:
+    { "message": "Категория 0 удалена" }
+  Ошибки:
+    404 - категория не найдена
+    400 - в категории есть позиции каталога
+
+
+5.2 ПОЗИЦИИ КАТАЛОГА
+--------------------------------------------------------------------
+
+Тип позиции (item_type): "service" (услуга) или "part" (запчасть).
+Допускаются также русские значения "услуга", "запчасть", "запчасти".
+
+GET /api/catalog
+  Доступ: публичный
+  Принимается (query-параметры, все необязательные):
+    search      - строка поиска по названию и описанию
+    category_id - id категории (целое)
+    item_type   - тип позиции: service / part (или русские варианты)
+    min_price   - минимальная цена (число)
+    max_price   - максимальная цена (число)
+    in_stock    - true: только позиции с остатком > 0
+    sort_by     - сортировка: price_asc | price_desc | rating_desc | name_asc
+  Отдаётся (массив позиций):
+    [
+      {
+        "id": 0,
+        "name": "string",
+        "item_type": "string",
+        "category_id": 0,
+        "category_name": "string",
+        "description": "string",
+        "price": 0.0,
+        "lead_time": "string",
+        "stock_qty": 0,
+        "photo_url": "string",        // вычисляемое: URL первого фото (photos[0]) или ""
+        "photos": [
+          { "id": 0, "url": "string" }  // все фото позиции; url = /api/catalog/photo/{id}
+        ],
+        "average_rating": 0.0
+      }
+    ]
+  Ошибки:
+    400 - min_price больше max_price / некорректная сортировка
+
+GET /api/catalog/{item_id}
+  Доступ: публичный
+  Отдаётся (позиция + отзывы):
+    {
+      "id": 0,
+      "name": "string",
+      "item_type": "string",
+      "category_id": 0,
+      "category_name": "string",
+      "description": "string",
+      "price": 0.0,
+      "lead_time": "string",
+      "stock_qty": 0,
+      "photo_url": "string",        // вычисляемое: URL первого фото или ""
+      "photos": [ { "id": 0, "url": "string" } ],
+      "average_rating": 0.0,
+      "reviews": [
+        {
+          "id": 0,
+          "order_id": 0,
+          "user_id": 0,
+          "client_name": "string",
+          "catalog_item_id": 0,
+          "item_name": "string",
+          "master_id": 0,
+          "master_name": "string",
+          "rating": 0,
+          "review_text": "string",
+          "created_at": "datetime"
+        }
+      ]
+    }
+  Ошибки:
+    404 - позиция каталога не найдена
+
+POST /api/catalog
+  Доступ: admin
+  Принимается (JSON):
+    {
+      "name": "string",         // минимум 1 символ
+      "item_type": "string",    // service или part
+      "category_id": 0,
+      "description": "string",  // необязательно
+      "price": 0.0,             // >= 0
+      "lead_time": "string",    // необязательно
+      "stock_qty": 0            // >= 0, по умолчанию 0
+    }
+  Отдаётся (201): объект позиции (как в GET /api/catalog)
+  Ошибки:
+    400 - пустое название / неверный item_type
+    404 - категория не найдена
+
+PUT /api/catalog/{item_id}
+  Доступ: admin
+  Принимается (JSON, все поля необязательные):
+    {
+      "name": "string",
+      "item_type": "string",
+      "category_id": 0,
+      "description": "string",
+      "price": 0.0,
+      "lead_time": "string",
+      "stock_qty": 0
+    }
+  Отдаётся: объект позиции (как в GET /api/catalog)
+  Ошибки:
+    404 - позиция / категория не найдена
+    400 - пустое название / неверный item_type
+
+PATCH /api/catalog/{item_id}/stock
+  Доступ: admin
+  Принимается (JSON):
+    { "stock_qty": 0 }   // >= 0
+  Отдаётся: объект позиции (как в GET /api/catalog)
+  Ошибки:
+    404 - позиция не найдена
+    400 - позиция не является запчастью (менять остаток можно только у part)
+
+DELETE /api/catalog/{item_id}
+  Доступ: admin
+  Отдаётся:
+    { "message": "Позиция 0 удалена" }
+  Ошибки:
+    404 - позиция не найдена
+    400 - позиция используется в заявках
+
+
+5.3 ФОТО КАТАЛОГА
+--------------------------------------------------------------------
+Поддерживаемые форматы: JPEG, PNG, WebP, AVIF.
+Максимальный размер одного файла: max_photo_mb из config.txt (по умолчанию 5 МБ).
+Фото позиции уже приходят в ответах каталога (поля photo_url и photos,
+где url = /api/catalog/photo/{id}). Файл фото запрашивается по этому URL.
+
+GET /api/catalog/{item_id}/photos
+  Доступ: публичный
+  Отдаётся (массив фото, по возрастанию id):
+    [
+      { "id": 0, "url": "/api/catalog/photo/0" }
+    ]
+  Ошибки:
+    404 - позиция каталога не найдена
+
+GET /api/catalog/photo/{photo_id}
+  Доступ: публичный
+  Отдаётся: бинарный файл изображения (Content-Type: image/*)
+  Ошибки:
+    404 - фото не найдено / файл фото не найден
+
+POST /api/catalog/{item_id}/photos
+  Доступ: admin
+  Принимается: multipart/form-data, поле "file" (файл изображения)
+  Отдаётся (201):
+    { "id": 0, "url": "string" }
+  Ошибки:
+    404 - позиция каталога не найдена
+    400 - файл пустой / неподдерживаемый формат
+    413 - файл слишком большой
+
+DELETE /api/catalog/{item_id}/photos/{photo_id}
+  Доступ: admin
+  Отдаётся:
+    { "message": "Фото 0 удалено" }
+  Ошибки:
+    404 - позиция/фото не найдены
+
+
+5.4 ОТЗЫВЫ
+--------------------------------------------------------------------
+Объект отзыва:
+  {
+    "id": 0,
+    "order_id": 0,             // может быть null
+    "user_id": 0,
+    "client_name": "string",
+    "catalog_item_id": 0,
+    "item_name": "string",
+    "master_id": 0,            // может быть null
+    "master_name": "string",
+    "rating": 0,               // 1..5
+    "review_text": "string",
+    "created_at": "datetime"
+  }
+
+GET /api/catalog/reviews/my
+  Доступ: любой авторизованный
+  Отдаётся (массив отзывов текущего пользователя)
+
+GET /api/catalog/reviews/user/{user_id}
+  Доступ: владелец или admin
+  Отдаётся (массив отзывов пользователя)
+  Ошибки:
+    403 - доступ к чужим отзывам запрещён
+    404 - пользователь не найден
+
+PUT /api/catalog/reviews/{review_id}
+  Доступ: владелец отзыва или admin
+  Принимается (JSON, все поля необязательные):
+    {
+      "rating": 0,             // 1..5
+      "review_text": "string"
+    }
+  Отдаётся: объект отзыва
+  Ошибки:
+    404 - отзыв не найден
+    403 - чужой отзыв
+    400 - пустой текст отзыва
+
+DELETE /api/catalog/reviews/{review_id}
+  Доступ: владелец отзыва или admin
+  Отдаётся:
+    { "message": "Отзыв 0 удален" }
+  Ошибки:
+    404 - отзыв не найден
+    403 - чужой отзыв
+
+GET /api/catalog/{item_id}/reviews
+  Доступ: публичный
+  Отдаётся (массив отзывов по позиции)
+  Ошибки:
+    404 - позиция каталога не найдена
+
+POST /api/catalog/{item_id}/reviews
+  Доступ: любой авторизованный
+  Принимается (JSON):
+    {
+      "rating": 0,             // 1..5, обязательный
+      "review_text": "string", // минимум 1 символ, обязательный
+      "order_id": 0,           // необязательный
+      "master_id": 0           // необязательный
+    }
+  Отдаётся (201): объект отзыва
+  Ошибки:
+    404 - позиция / заявка / мастер не найдены
+    400 - пустой текст / заявка чужая / пользователь не мастер
+
+
+====================================================================
+6. ЗАЯВКИ — /api/orders
+====================================================================
+
+6.1 СТАТУСЫ ЗАЯВОК
+--------------------------------------------------------------------
+
+GET /api/orders/statuses
+  Доступ: публичный
+  Отдаётся (массив):
+    [
+      { "id": 0, "name": "string", "sort_order": 0 }
+    ]
+
+POST /api/orders/statuses
+  Доступ: admin
+  Принимается (JSON):
+    {
+      "name": "string",     // минимум 1 символ
+      "sort_order": 0       // по умолчанию 0
+    }
+  Отдаётся (201):
+    { "id": 0, "name": "string", "sort_order": 0 }
+  Ошибки:
+    400 - пустое название
+    409 - статус с таким названием уже существует
+
+PUT /api/orders/statuses/{status_id}
+  Доступ: admin
+  Принимается (JSON, все поля необязательные):
+    {
+      "name": "string",
+      "sort_order": 0
+    }
+  Отдаётся:
+    { "id": 0, "name": "string", "sort_order": 0 }
+  Ошибки:
+    404 - статус не найден
+    400 - пустое название
+    409 - статус с таким названием уже существует
+
+DELETE /api/orders/statuses/{status_id}
+  Доступ: admin
+  Отдаётся:
+    { "message": "Статус 0 удален" }
+  Ошибки:
+    404 - статус не найден
+    400 - статус используется в заявках или истории
+
+
+6.2 ЗАЯВКИ
+--------------------------------------------------------------------
+Объект краткой заявки (order_summary):
+  {
+    "id": 0,
+    "order_number": "REQ-2026-001",   // формат REQ-<год>-<номер>
+    "user_id": 0,
+    "client_name": "string",
+    "device_id": 0,
+    "device_type": "string",
+    "device_model": "string",
+    "serial_number": "string",
+    "master_id": 0,                   // может быть null
+    "master_name": "string",
+    "status_id": 0,
+    "status_name": "string",
+    "malfunction": "string",
+    "created_at": "datetime",
+    "total_cost": 0.0
+  }
+
+Объект подробной заявки (order_details) = order_summary + позиции:
+  {
+    ...поля order_summary...,
+    "items": [
+      {
+        "id": 0,
+        "catalog_item_id": 0,
+        "name": "string",
+        "item_type": "string",
+        "quantity": 0,
+        "price_at_order": 0.0,
+        "sum": 0.0
+      }
+    ]
+  }
+
+GET /api/orders
+  Доступ: master или admin
+  Принимается (query-параметры, все необязательные):
+    search    - поиск по номеру, клиенту, устройству, серийному номеру, неисправности
+    status_id - фильтр по статусу
+    master_id - фильтр по мастеру
+    user_id   - фильтр по клиенту
+    sort_by   - date_desc | date_asc | cost_desc | cost_asc
+  Отдаётся (массив order_summary)
+  Ошибки:
+    401 - нет/неверный токен
+    403 - недостаточно прав
+    400 - некорректная сортировка
+
+GET /api/orders/track/{order_number}
+  Доступ: публичный
+  Отдаётся (order_details + история статусов):
+    {
+      ...поля order_details...,
+      "history": [
+        { "status_id": 0, "status_name": "string", "changed_at": "datetime" }
+      ]
+    }
+  Ошибки:
+    404 - заявка не найдена
+
+GET /api/me/orders
+  Доступ: любой авторизованный
+  Отдаётся (массив order_summary текущего пользователя)
+
+GET /api/orders/{order_id}
+  Доступ: клиент — только свои заявки; master/admin — любые
+  Отдаётся (order_details + история статусов):
+    {
+      ...поля order_details...,
+      "history": [
+        { "status_id": 0, "status_name": "string", "changed_at": "datetime" }
+      ]
+    }
+  Ошибки:
+    404 - заявка не найдена
+    403 - чужая заявка (для клиента)
+
+POST /api/orders
+  Доступ: любой авторизованный
+  Принимается (JSON):
+    {
+      "device_id": 0,
+      "malfunction": "string"   // минимум 1 символ
+    }
+  Отдаётся (201): объект order_details
+  Ошибки:
+    400 - пустое описание неисправности
+    404 - устройство не найдено
+    403 - устройство принадлежит другому пользователю
+
+PATCH /api/orders/{order_id}/status
+  Доступ: master или admin
+  Принимается (JSON):
+    {
+      "status_id": 0,
+      "master_id": 0   // необязательный
+    }
+  Отдаётся: объект order_details
+  Ошибки:
+    404 - заявка / статус / мастер не найдены
+    400 - пользователь не является мастером
+
+POST /api/orders/{order_id}/services
+  Доступ: master или admin
+  Принимается (JSON):
+    {
+      "catalog_item_id": 0,
+      "quantity": 0    // >= 1, по умолчанию 1
+    }
+  Отдаётся (201): объект order_details
+  Ошибки:
+    404 - заявка / позиция каталога не найдены
+    400 - позиция не является услугой
+
+POST /api/orders/{order_id}/parts
+  Доступ: master или admin
+  Принимается (JSON):
+    {
+      "catalog_item_id": 0,
+      "quantity": 0    // >= 1, по умолчанию 1
+    }
+  Отдаётся (201): объект order_details
+  Ошибки:
+    404 - заявка / позиция каталога не найдены
+    400 - позиция не является запчастью / недостаточно на складе
+
+DELETE /api/orders/{order_id}/items/{order_item_id}
+  Доступ: master или admin
+  Отдаётся: объект order_details (позиция удалена, остаток запчасти возвращён)
+  Ошибки:
+    404 - заявка / позиция заявки не найдены
+
+DELETE /api/orders/{order_id}
+  Доступ: admin
+  Отдаётся:
+    { "message": "Заявка 0 удалена" }
+  Ошибки:
+    404 - заявка не найдена
+
+
+====================================================================
+7. МАТРИЦА ДОСТУПА (кратко)
+====================================================================
+
+Публичный доступ (без токена):
+  GET  /api/health
+  GET  /api/catalog, /api/catalog/{id}, /api/catalog/categories
+  GET  /api/catalog/{id}/photos, /api/catalog/photo/{photo_id}
+  GET  /api/catalog/{id}/reviews
+  GET  /api/role/masters, /api/role/masters/{id}
+  GET  /api/role/specializations, /api/role/masters/{id}/specializations
+  GET  /api/orders/statuses
+  GET  /api/orders/track/{order_number}
+
+Любой авторизованный:
+  /api/auth/me, /api/auth/logout, /api/auth/terminate-all-sessions,
+  /api/auth/change-password
+  /api/device (все операции со своими устройствами)
+  /api/me/orders
+  GET /api/orders/{order_id} (клиент — только свои)
+  POST /api/orders
+  POST /api/catalog/{id}/reviews
+  GET /api/catalog/reviews/my, /api/catalog/reviews/user/{user_id}
+  PUT/DELETE /api/catalog/reviews/{id} (владелец или admin)
+
+master или admin:
+  GET   /api/orders
+  PATCH /api/orders/{id}/status
+  POST  /api/orders/{id}/services
+  POST  /api/orders/{id}/parts
+  DELETE /api/orders/{id}/items/{item_id}
+
+admin:
+  GET /api/auth/users
+  POST/DELETE /api/role/masters...
+  POST/PATCH/DELETE /api/role/specializations...
+  POST /api/role/masters/{id}/specializations, DELETE ...
+  POST/PUT/DELETE /api/catalog/categories...
+  POST/PUT/DELETE /api/catalog (позиции)
+  PATCH /api/catalog/{id}/stock
+  POST/DELETE /api/catalog/{id}/photos...
+  POST/PUT/DELETE /api/orders/statuses...
+  DELETE /api/orders/{id}
+
+
+====================================================================
+8. ПРИМЕЧАНИЯ
+====================================================================
+- Пароли хранятся в виде bcrypt-хешей.
+- Номер заявки формируется как REQ-<год>-<трёхзначный номер>, например REQ-2026-001.
+- Типы позиций: service (услуга) и part (запчасть); допускаются русские варианты.
+- При добавлении запчасти в заявку остаток stock_qty уменьшается,
+  при удалении позиции из заявки или удалении заявки — возвращается.
+- average_rating позиции пересчитывается автоматически при создании,
+  изменении и удалении отзывов.
+- Файлы фото хранятся по пути из конфига photos_way,
+  в БД хранится путь к файлу и URL эндпоинта.
+====================================================================
