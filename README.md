@@ -16,7 +16,7 @@ python main.py
 ```ini
 db_server=(localdb)\MSSQLLocalDB
 import_way=C:\path\to\excel\files
-photos_way=
+photos_way="Укачать путь к файл для хранения фотографии"
 max_photo_mb=5
 ```
 
@@ -26,8 +26,7 @@ max_photo_mb=5
   при создании новой базы данных из четырёх файлов:
   `Service_Users_import.xlsx`, `Service_Catalog_import.xlsx`,
   `Service_Orders_import.xlsx`, `Service_Reviews_import.xlsx`.
-- `photos_way` — необязательная папка для файлов фото каталога,
-  по умолчанию `server/uploads/catalog`.
+- `photos_way` —  папка для файлов фото каталога.
 - `max_photo_mb` — максимальный размер одного фото в мегабайтах, по умолчанию `5`.
 
 ## Авторизация
