@@ -16,7 +16,7 @@ python main.py
 ```ini
 db_server=(localdb)\MSSQLLocalDB
 import_way=C:\path\to\excel\files
-photos_way="Укачать путь к файл для хранения фотографии"
+photos_way="Указать путь к файл для хранения фотографии"
 max_photo_mb=5
 ```
 
