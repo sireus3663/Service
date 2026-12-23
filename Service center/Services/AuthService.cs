@@ -49,13 +49,20 @@ public class AuthService
     {
         try
         {
-            await _api.PostAsync<Dictionary<string, string>>("auth/logout");
+            try
+            {
+                await _api.PostAsync<Dictionary<string, string>>("auth/logout");
+            }
+            catch (Exception)
+            {
+            }
+            _api.Token = null;
+            _session.Clear();
         }
-        catch (Exception)
+        finally
         {
+            SessionStore.Clear();
         }
-        _api.Token = null;
-        _session.Clear();
     }
 
     public async Task TerminateAllSessions(string password)
@@ -67,6 +74,32 @@ public class AuthService
         await _api.PostAsync<Dictionary<string, string>>("auth/terminate-all-sessions", body);
         _api.Token = null;
         _session.Clear();
+        SessionStore.Clear();
+    }
+
+    public async Task TryRestoreSessionAsync()
+    {
+        var token = SessionStore.LoadToken();
+        if (string.IsNullOrEmpty(token))
+            return;
+
+        _api.Token = token;
+        try
+        {
+            var me = await _api.GetAsync<User>("auth/me");
+            if (me != null)
+            {
+                _session.SetSession(me, token);
+                return;
+            }
+        }
+        catch (Exception)
+        {
+        }
+
+        _api.Token = null;
+        _session.Clear();
+        SessionStore.Clear();
     }
 
     public async Task<string> ChangePassword(string oldPassword, string newPassword)
@@ -82,6 +115,7 @@ public class AuthService
 
         _api.Token = result.Token;
         _session.SetToken(result.Token);
+        SessionStore.SaveToken(result.Token);
         return result.Token;
     }
 
@@ -103,6 +137,7 @@ public class AuthService
         };
         _api.Token = result.Token;
         _session.SetSession(user, result.Token);
+        SessionStore.SaveToken(result.Token);
         try
         {
             var me = await _api.GetAsync<User>("auth/me");
