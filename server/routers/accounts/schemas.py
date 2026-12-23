@@ -28,6 +28,9 @@ class ChagePasswordRequest(BaseModel):
     old_password: str
     new_password: str
 
+class ChangeNameRequest(BaseModel):
+    full_name: str
+
 class SpecializationCreate(BaseModel):
     name: str
 

@@ -4,7 +4,7 @@ from auth_helper import get_token_user, require_roles
 from data_base.CRUD_commands import UserCommands
 from db import get_session
 from logger import log_info, log_warning
-from routers.accounts.schemas import LoginRequest, RegisterRequest, ActionRequest, ChagePasswordRequest
+from routers.accounts.schemas import LoginRequest, RegisterRequest, ActionRequest, ChagePasswordRequest, ChangeNameRequest
 from routers.accounts.tokenizer import Tokenizer
 
 router = APIRouter(prefix="/auth", tags=["Auth"])
@@ -124,3 +124,19 @@ def change_password(data: ChagePasswordRequest, authorization: str | None = Head
         token = t.create_token(user.id)
         s.commit()
         return {"token": token}
+
+
+@router.post("/change-name")
+def change_name(data: ChangeNameRequest, authorization: str | None = Header(default=None)):
+    with get_session() as s:
+        user = get_token_user(s, authorization)
+        full_name = data.full_name.strip()
+        if not full_name:
+            raise HTTPException(status_code=400, detail="ФИО не может быть пустым")
+        if len(full_name) > 150:
+            raise HTTPException(status_code=400, detail="ФИО слишком длинное")
+        uc = UserCommands(s)
+        uc.update_user(user, full_name=full_name)
+        s.commit()
+        log_info("Auth", f"Изменение ФИО пользователя {user.login}")
+        return {"full_name": user.full_name}

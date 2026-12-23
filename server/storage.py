@@ -1,7 +1,9 @@
+import io
 import uuid
 from pathlib import Path
 
 from fastapi import HTTPException
+from PIL import Image, ImageOps, UnidentifiedImageError
 
 from logger import log_warning
 
@@ -88,6 +90,37 @@ def media_type_for_path(path: Path) -> str:
     return MEDIA_TYPES.get(path.suffix.lower(), "application/octet-stream")
 
 
+def _read_upload(file_obj, header: bytes, max_bytes: int) -> bytes:
+    chunks = [header]
+    total = len(header)
+    if total > max_bytes:
+        raise HTTPException(
+            status_code=413,
+            detail=f"Файл слишком большой. Максимум {max_bytes // (1024 * 1024)} МБ",
+        )
+    while True:
+        chunk = file_obj.read(CHUNK_SIZE)
+        if not chunk:
+            break
+        total += len(chunk)
+        if total > max_bytes:
+            raise HTTPException(
+                status_code=413,
+                detail=f"Файл слишком большой. Максимум {max_bytes // (1024 * 1024)} МБ",
+            )
+        chunks.append(chunk)
+    return b"".join(chunks)
+
+
+def _to_rgb(image: Image.Image) -> Image.Image:
+    if image.mode in ("RGBA", "LA") or (image.mode == "P" and "transparency" in image.info):
+        rgba = image.convert("RGBA")
+        background = Image.new("RGB", rgba.size, (255, 255, 255))
+        background.paste(rgba, mask=rgba.getchannel("A"))
+        return background
+    return image.convert("RGB")
+
+
 def save_upload(file_obj) -> tuple[str, str]:
     max_bytes = get_max_photo_bytes()
     header = file_obj.read(16)
@@ -96,31 +129,29 @@ def save_upload(file_obj) -> tuple[str, str]:
     detected = detect_image_type(header)
     if detected is None:
         raise HTTPException(status_code=400, detail="Поддерживаются только изображения JPEG, PNG, WebP и AVIF")
-    media_type, ext = detected
+
+    raw = _read_upload(file_obj, header, max_bytes)
 
     photo_dir = get_photo_dir()
-    dest = photo_dir / f"{uuid.uuid4().hex}{ext}"
-    total = 0
+    dest = photo_dir / f"{uuid.uuid4().hex}.jpg"
     try:
-        with open(dest, "wb") as out:
-            data = header
-            while data:
-                total += len(data)
-                if total > max_bytes:
-                    raise HTTPException(
-                        status_code=413,
-                        detail=f"Файл слишком большой. Максимум {max_bytes // (1024 * 1024)} МБ",
-                    )
-                out.write(data)
-                data = file_obj.read(CHUNK_SIZE)
-    except BaseException:
+        with Image.open(io.BytesIO(raw)) as image:
+            image.load()
+            image = ImageOps.exif_transpose(image)
+            rgb = _to_rgb(image)
+            save_kwargs = {"format": "JPEG", "quality": 85, "optimize": True}
+            icc_profile = image.info.get("icc_profile")
+            if icc_profile:
+                save_kwargs["icc_profile"] = icc_profile
+            rgb.save(dest, **save_kwargs)
+    except (UnidentifiedImageError, OSError, ValueError, Image.DecompressionBombError) as exc:
         try:
             if dest.exists():
                 dest.unlink()
         except OSError:
             pass
-        raise
-    return media_type, _to_stored_path(dest)
+        raise HTTPException(status_code=400, detail="Не удалось обработать изображение") from exc
+    return "image/jpeg", _to_stored_path(dest)
 
 
 def delete_photo_file(file_path: str) -> bool:
