@@ -296,7 +296,7 @@ public class OrdersPage : PageBase
         }
         else
         {
-            using var dialog = new OrderDetailsForm(order.Id, _orderService);
+            using var dialog = new OrderDetailsForm(order.Id, _orderService, _catalogService, _session.CurrentUser?.Role == "client");
             dialog.ShowDialog(FindForm());
         }
         if (!IsDisposed)

@@ -418,7 +418,7 @@ public class ProfilePage : PageBase
         }
     }
 
-    private void BtnSaveNick_Click(object? sender, EventArgs e)
+    private async void BtnSaveNick_Click(object? sender, EventArgs e)
     {
         string nick = _txtNick.Text.Trim();
         if (nick.Length == 0)
@@ -431,8 +431,23 @@ public class ProfilePage : PageBase
             MessageBox.Show("Ник не изменился", "Профиль", MessageBoxButtons.OK, MessageBoxIcon.Information);
             return;
         }
-        // ВРЕМЕННАЯ ЗАГЛУШКА: на сервере пока нет эндпоинта изменения ника
-        MessageBox.Show("Смена ника пока не поддерживается сервером. Нужен метод на стороне сервера.", "Профиль", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        _btnSaveNick.Enabled = false;
+        try
+        {
+            string updated = await _authService.ChangeName(nick);
+            _txtNick.Text = updated;
+            ApplyUser();
+            MessageBox.Show("Ник изменён", "Профиль", MessageBoxButtons.OK, MessageBoxIcon.Information);
+        }
+        catch (Exception ex)
+        {
+            MessageBox.Show("Не удалось изменить ник: " + ex.Message, "Профиль", MessageBoxButtons.OK, MessageBoxIcon.Error);
+        }
+        finally
+        {
+            if (!IsDisposed)
+                _btnSaveNick.Enabled = true;
+        }
     }
 
     private async void BtnChangePassword_Click(object? sender, EventArgs e)
