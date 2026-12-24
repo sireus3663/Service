@@ -237,7 +237,7 @@ public class ItemDetailForm : Form
         _lblStatus = new Label
         {
             Location = new Point(20, 630),
-            Size = new Size(650, 38),
+            Size = new Size(340, 38),
             Font = UiTheme.Regular(9F),
             ForeColor = UiTheme.Muted,
             BackColor = UiTheme.Background,
@@ -293,6 +293,9 @@ public class ItemDetailForm : Form
         Controls.Add(_btnReview);
         Controls.Add(_btnOrder);
         Controls.Add(_btnClose);
+        _btnReview.BringToFront();
+        _btnOrder.BringToFront();
+        _btnClose.BringToFront();
         CancelButton = _btnClose;
     }
 

@@ -142,11 +142,24 @@ public class ProductCard : Control
         }
         else
         {
-            using var sb = new SolidBrush(UiTheme.SuccessSoft);
-            g.FillEllipse(sb, 16, 210, 13, 13);
-            using var pen = new Pen(UiTheme.Success, 1.4F);
-            g.DrawLines(pen, new[] { new Point(19, 216), new Point(22, 219), new Point(26, 214) });
-            TextRenderer.DrawText(g, $"В наличии · {_item.StockQty ?? 0} шт.", metaFont, new Rectangle(34, 207, Width - 50, 20), Color.FromArgb(4, 120, 87), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            int stock = _item.StockQty ?? 0;
+            if (stock > 0)
+            {
+                using var sb = new SolidBrush(UiTheme.SuccessSoft);
+                g.FillEllipse(sb, 16, 210, 13, 13);
+                using var pen = new Pen(UiTheme.Success, 1.4F);
+                g.DrawLines(pen, new[] { new Point(19, 216), new Point(22, 219), new Point(26, 214) });
+                TextRenderer.DrawText(g, $"В наличии · {stock} шт.", metaFont, new Rectangle(34, 207, Width - 50, 20), Color.FromArgb(4, 120, 87), TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
+            else
+            {
+                using var sb = new SolidBrush(Color.FromArgb(254, 242, 242));
+                g.FillEllipse(sb, 16, 210, 13, 13);
+                using var pen = new Pen(UiTheme.Danger, 1.4F);
+                g.DrawLine(pen, 20, 214, 25, 219);
+                g.DrawLine(pen, 25, 214, 20, 219);
+                TextRenderer.DrawText(g, "Нет в наличии", metaFont, new Rectangle(34, 207, Width - 50, 20), UiTheme.Danger, TextFormatFlags.Left | TextFormatFlags.VerticalCenter | TextFormatFlags.EndEllipsis);
+            }
         }
 
         using var priceFont = UiTheme.Bold(14F);

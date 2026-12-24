@@ -33,6 +33,12 @@ public class TokenResponse
     public string Token { get; set; } = string.Empty;
 }
 
+// Смена имени пользователя
+public class ChangeNameResponse
+{
+    public string FullName { get; set; } = string.Empty;
+}
+
 // Устройство клиента, принятое в ремонт
 public class Device
 {

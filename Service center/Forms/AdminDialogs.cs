@@ -698,6 +698,7 @@ public class PhotosDialog : Form
         Controls.Add(_lblInfo);
 
         _grid = AdminUi.CreateGrid();
+        _grid.Dock = DockStyle.None;
         _grid.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
         _grid.Location = new Point(20, 74);
         _grid.Size = new Size(720, 400);
@@ -1471,6 +1472,7 @@ public class OrderEditForm : Form
         _btnRemoveItem.Click += async (s, e) => await RemoveItemAsync();
 
         _gridItems = AdminUi.CreateGrid();
+        _gridItems.Dock = DockStyle.None;
         _gridItems.AutoSizeColumnsMode = DataGridViewAutoSizeColumnsMode.None;
         _gridItems.Location = new Point(18, 88);
         _gridItems.Size = new Size(792, 180);
@@ -1692,7 +1694,10 @@ public class OrderEditForm : Form
                 _lblStatus.Text = "Сервер не вернул заявку";
                 return;
             }
-            _order = updated;
+            var fresh = await _orderService.GetOrder(_order.Id);
+            if (IsDisposed)
+                return;
+            _order = fresh ?? updated;
             FillOrder();
             _lblStatus.ForeColor = UiTheme.Success;
             _lblStatus.Text = "Статус обновлён";
@@ -1747,7 +1752,10 @@ public class OrderEditForm : Form
                 _lblStatus.Text = "Сервер не вернул заявку";
                 return;
             }
-            _order = updated;
+            var fresh = await _orderService.GetOrder(_order.Id);
+            if (IsDisposed)
+                return;
+            _order = fresh ?? updated;
             FillOrder();
             _lblStatus.ForeColor = UiTheme.Success;
             _lblStatus.Text = "Позиция добавлена";
@@ -1795,7 +1803,10 @@ public class OrderEditForm : Form
                 _lblStatus.Text = "Сервер не вернул заявку";
                 return;
             }
-            _order = updated;
+            var fresh = await _orderService.GetOrder(_order.Id);
+            if (IsDisposed)
+                return;
+            _order = fresh ?? updated;
             FillOrder();
             _lblStatus.ForeColor = UiTheme.Success;
             _lblStatus.Text = "Позиция удалена";

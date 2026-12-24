@@ -50,6 +50,7 @@ public class MainForm : Form
     public MainForm(ApiClient api, SessionContext session, AuthService authService, DeviceService deviceService, CatalogService catalogService, OrderService orderService, RoleService roleService)
     {
         _session = session;
+        _session.UserChanged += ApplySessionState;
         _authService = authService;
         _deviceService = deviceService;
         _catalogService = catalogService;

@@ -12,6 +12,8 @@ public class ReviewEditForm : Form
     private readonly CatalogService _catalogService;
     private readonly CatalogItem _item;
     private readonly Review? _review;
+    private readonly int? _orderId;
+    private readonly int? _masterId;
 
     private ComboBox _cmbRating = null!;
     private TextBox _txtText = null!;
@@ -20,11 +22,13 @@ public class ReviewEditForm : Form
 
     public Review? SavedReview { get; private set; }
 
-    public ReviewEditForm(CatalogService catalogService, CatalogItem item, Review? review)
+    public ReviewEditForm(CatalogService catalogService, CatalogItem item, Review? review, int? orderId = null, int? masterId = null)
     {
         _catalogService = catalogService;
         _item = item;
         _review = review;
+        _orderId = orderId;
+        _masterId = masterId;
         Text = review == null ? "Новый отзыв" : "Редактирование отзыва";
         ClientSize = new Size(560, 420);
         StartPosition = FormStartPosition.CenterParent;
@@ -130,7 +134,7 @@ public class ReviewEditForm : Form
         {
             Review? result;
             if (_review == null)
-                result = await _catalogService.CreateReview(_item.Id, rating, text);
+                result = await _catalogService.CreateReview(_item.Id, rating, text, _orderId, _masterId);
             else
                 result = await _catalogService.UpdateReview(_review.Id, rating, text);
             if (result == null)

@@ -119,6 +119,24 @@ public class AuthService
         return result.Token;
     }
 
+    public async Task<string> ChangeName(string fullName)
+    {
+        var body = new
+        {
+            FullName = fullName
+        };
+        var result = await _api.PostAsync<ChangeNameResponse>("auth/change-name", body);
+        if (result == null || string.IsNullOrWhiteSpace(result.FullName))
+            throw new Exception("Сервер не вернул новое имя");
+
+        if (_session.CurrentUser != null)
+        {
+            _session.CurrentUser.FullName = result.FullName;
+            _session.NotifyUserChanged();
+        }
+        return result.FullName;
+    }
+
     public async Task<List<User>> GetUsers()
     {
         var users = await _api.GetAsync<List<User>>("auth/users");
